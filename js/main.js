@@ -51,12 +51,19 @@
    and outbound links. Privacy-friendly: no identifiers, just counts.
    -------------------------------------------------------------------------- */
 
-/* Fire a GoatCounter event. No-ops if the script is blocked or not yet loaded. */
-function track(path, title) {
+/* Fire a GoatCounter event, and forward it to the self-hosted Insights
+   tracker (js/insights.js). Section views are skipped here: insights.js runs
+   its own dwell-based observer for those. Only the event name and an optional
+   short `extra` are forwarded - never the title (it can contain addresses).
+   No-ops if either script is blocked or not yet loaded. */
+function track(path, title, extra) {
   try {
     if (window.goatcounter && typeof window.goatcounter.count === 'function') {
       window.goatcounter.count({ path: path, title: title || path, event: true });
     }
+  } catch (e) { /* analytics must never break the page */ }
+  try {
+    if (window.insights && !/^view-/.test(path)) window.insights.event(path, extra);
   } catch (e) { /* analytics must never break the page */ }
 }
 
@@ -98,10 +105,11 @@ document.addEventListener('click', function (e) {
     var pub = a.closest('.pub');
     var titleEl = pub && pub.querySelector('.pub-title');
     var pubName = titleEl ? titleEl.textContent.trim() : 'unknown';
-    track('click-pub-' + slug(pubName).slice(0, 60), 'Pub link (' + text + '): ' + pubName);
+    var kind = /arxiv/i.test(href) ? 'arxiv' : /doi\.org/i.test(href) ? 'doi' : 'publisher';
+    track('click-pub-' + slug(pubName).slice(0, 60), 'Pub link (' + text + '): ' + pubName, kind);
     return;
   }
   if (/^https?:\/\//i.test(href) && a.hostname && a.hostname !== window.location.hostname) {
-    track('click-outbound', 'Outbound: ' + a.hostname + a.pathname);
+    track('click-outbound', 'Outbound: ' + a.hostname + a.pathname, a.hostname);
   }
 });

@@ -54,6 +54,23 @@ cut or condense rather than pad.
   CV download, publication-link, social, sub-page, and outbound-link clicks).
   The old disabled Google Analytics snippet was removed when GoatCounter
   was added.
+- **`js/insights.js`** (~200 lines, `defer`, ES5) — first-party, cookieless
+  tracker for the self-hosted **Insights** backend (Cloudflare Worker + D1,
+  separate repo `../site-analytics`, worker `bipin-insights`). Runs
+  **alongside** GoatCounter, which stays as a backup. Loaded on all 10 pages
+  via `<script src="/js/insights.js" data-endpoint="https://bipin-insights.…workers.dev" defer>`
+  placed **before** `main.js` / `writeup.js` so `window.insights` exists.
+  Sends `pv` / `ev` / `end` beacons (sendBeacon, text/plain) with the tab's
+  landing source (referrer host + utm, kept in `sessionStorage`) on every
+  event. It also owns: dwell-based homepage section views (`view-<id>`, its own
+  IntersectionObserver — the rail scroll-spy is untouched), rail clicks
+  (`nav-<id>`), active time + scroll depth, and writeup `read-complete`.
+  `track()` in `main.js` / `writeup.js` forwards event **names only** (never
+  titles) to `window.insights.event()`; `main.js` skips `view-*` to avoid
+  double counting. Opt a browser out with `?insights=off` (`?insights=on`
+  undoes it). No-ops if `data-endpoint` is missing or still `YOUR-SUBDOMAIN`.
+  Dashboard: `https://bipin-insights.<subdomain>.workers.dev/dash`; shareable
+  tracked CV link: `…/cv?utm_source=email_sig`.
 - **`favicon.svg`** — inline SVG mark (BEV grid + corner brackets + detection dot).
 
 ## Deployment
@@ -80,7 +97,9 @@ Serve from the repo root so root-relative paths (`/css/main.css`,
 README.md               Short public-facing repo readme (keep distinct from this file).
 index.html              Single-page CV (~657 lines). Everything of substance.
 css/main.css            All first-party CSS (~718 lines), 7 commented sections.
-js/main.js              Deferred script: scroll-spy + GoatCounter custom events.
+js/main.js              Deferred script: scroll-spy + GoatCounter custom events
+                        (also forwarded to js/insights.js).
+js/insights.js          Self-hosted Insights tracker (Cloudflare Worker backend).
 favicon.svg             Inline SVG site mark.
 writeups/               Minimal unstyled article pages + writeups/index.html.
 project-pages/          Minimal unstyled project breakdown pages (3 of them).

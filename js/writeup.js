@@ -15,12 +15,16 @@
    Structured data (JSON-LD) stays inline in each article's <head>.
    ========================================================================== */
 
-/* Fire a GoatCounter event. No-ops if the script is blocked or not loaded. */
+/* Fire a GoatCounter event, and forward it (name only) to the self-hosted
+   Insights tracker (js/insights.js). No-ops if either is blocked/not loaded. */
 function track(path, title) {
   try {
     if (window.goatcounter && typeof window.goatcounter.count === 'function') {
       window.goatcounter.count({ path: path, title: title || path, event: true });
     }
+  } catch (e) { /* analytics must never break the page */ }
+  try {
+    if (window.insights) window.insights.event(path);
   } catch (e) { /* analytics must never break the page */ }
 }
 
