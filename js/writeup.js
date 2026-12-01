@@ -15,17 +15,24 @@
    Structured data (JSON-LD) stays inline in each article's <head>.
    ========================================================================== */
 
-/* Fire a GoatCounter event, and forward it (name only) to the self-hosted
-   Insights tracker (js/insights.js). No-ops if either is blocked/not loaded. */
-function track(path, title) {
+/* Fire a GoatCounter event, and forward it to the self-hosted Insights
+   tracker (js/insights.js): the event name plus an optional short `extra`
+   (e.g. an outbound link's host + path), never the title. No-ops if either
+   is blocked/not loaded. */
+function track(path, title, extra) {
   try {
     if (window.goatcounter && typeof window.goatcounter.count === 'function') {
       window.goatcounter.count({ path: path, title: title || path, event: true });
     }
   } catch (e) { /* analytics must never break the page */ }
   try {
-    if (window.insights) window.insights.event(path);
+    if (window.insights) window.insights.event(path, extra);
   } catch (e) { /* analytics must never break the page */ }
+}
+
+/* Short "host/path" label for an outbound link (Insights only). */
+function linkLabel(a) {
+  return ((a.hostname || '').replace(/^www\./, '') + (a.pathname || '')).replace(/\/$/, '').slice(0, 80);
 }
 
 function slug(s) {
@@ -97,7 +104,7 @@ function slug(s) {
       return;
     }
     if (a.closest && a.closest('.w-refs') && /^https?:/i.test(href)) {
-      track('writeup-ref-out', 'Reference source: ' + (a.hostname || href));
+      track('writeup-ref-out', 'Reference source: ' + (a.hostname || href), linkLabel(a));
       return;
     }
     if (a.closest && a.closest('.w-prevnext')) {
@@ -105,7 +112,7 @@ function slug(s) {
       return;
     }
     if (/^https?:\/\//i.test(href) && a.hostname && a.hostname !== window.location.hostname) {
-      track('writeup-outbound', 'Outbound: ' + a.hostname + a.pathname);
+      track('writeup-outbound', 'Outbound: ' + a.hostname + a.pathname, linkLabel(a));
     }
   });
 })();
