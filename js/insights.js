@@ -73,6 +73,9 @@
         o.p = path; o.pid = pid;
         o.rh = src.rh; o.us = src.us; o.um = src.um; o.uc = src.uc;
         o.l = nav.language || ''; o.w = bucket; o.wd = nav.webdriver === true;
+        /* Brave sends a Chrome (desktop) or Safari (iOS) User-Agent, so the
+           Worker cannot tell it apart; navigator.brave exists only in Brave. */
+        if (nav.brave) o.b = 'brave';
         var body = JSON.stringify(o);
         if (body.length > 4000) return;
         if (nav.sendBeacon && nav.sendBeacon(url, body)) return;
