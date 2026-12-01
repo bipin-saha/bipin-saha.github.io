@@ -4,7 +4,7 @@
    Load BEFORE main.js / writeup.js so `window.insights` exists:
      <script src="/js/insights.js" data-endpoint="https://…workers.dev" defer>
 
-   Sends small text/plain JSON beacons (navigator.sendBeacon, no preflight):
+   Sends small text/plain JSON beacons (fetch keepalive, no preflight):
      pv   pageview, with the session's landing source (referrer host + utm)
      ev   named event (forwarded from track() in main.js / writeup.js, plus
           homepage section views, rail clicks and writeup read-complete)
@@ -78,8 +78,15 @@
         if (nav.brave) o.b = 'brave';
         var body = JSON.stringify(o);
         if (body.length > 4000) return;
-        if (nav.sendBeacon && nav.sendBeacon(url, body)) return;
-        if (w.fetch) w.fetch(url, { method: 'POST', body: body, keepalive: true, mode: 'no-cors' });
+        /* fetch+keepalive first: it survives page unload like sendBeacon, but
+           blockers' generic third-party beacon rule (uBO "$ping,3p", on by
+           default in Brave) does not apply to it. sendBeacon is the fallback. */
+        if (w.fetch) {
+          w.fetch(url, { method: 'POST', body: body, keepalive: true, mode: 'no-cors', credentials: 'omit' })
+            ['catch'](function () {});
+          return;
+        }
+        if (nav.sendBeacon) nav.sendBeacon(url, body);
       } catch (e) { /* never break the page */ }
     }
 
