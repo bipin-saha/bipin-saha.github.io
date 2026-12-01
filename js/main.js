@@ -110,6 +110,6 @@ document.addEventListener('click', function (e) {
     return;
   }
   if (/^https?:\/\//i.test(href) && a.hostname && a.hostname !== window.location.hostname) {
-    track('click-outbound', 'Outbound: ' + a.hostname + a.pathname, a.hostname);
+    track('click-outbound', 'Outbound: ' + a.hostname + a.pathname, (a.hostname.replace(/^www\./, '') + a.pathname).replace(/\/$/, '').slice(0, 80));
   }
 });

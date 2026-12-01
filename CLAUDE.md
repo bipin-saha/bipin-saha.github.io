@@ -60,11 +60,19 @@ cut or condense rather than pad.
   **alongside** GoatCounter, which stays as a backup. Loaded on all 10 pages
   via `<script src="/js/insights.js" data-endpoint="https://bipin-insights.…workers.dev" defer>`
   placed **before** `main.js` / `writeup.js` so `window.insights` exists.
-  Sends `pv` / `ev` / `end` beacons (sendBeacon, text/plain) with the tab's
-  landing source (referrer host + utm, kept in `sessionStorage`) on every
-  event. It also owns: dwell-based homepage section views (`view-<id>`, its own
-  IntersectionObserver — the rail scroll-spy is untouched), rail clicks
-  (`nav-<id>`), active time + scroll depth, and writeup `read-complete`.
+  Sends `pv` / `ev` / `end` beacons (`fetch` with `keepalive`, text/plain —
+  **not** `sendBeacon`, which Brave/uBlock block for third-party hosts via the
+  `$ping,3p` rule) with the tab's landing source (referrer host + utm, kept in
+  `sessionStorage`) on every event. It also owns: dwell-based homepage section
+  views (`view-<id>`, its own IntersectionObserver — the rail scroll-spy is
+  untouched) plus seconds each section was on screen while active (sent in
+  the `end` beacon), rail clicks (`nav-<id>`), active time + scroll depth,
+  writeup `read-complete`, `copy-email` (copying an address; the text is never
+  sent), and the visitor's local hour/weekday. A returning-visitor counter
+  lives only in that browser's `localStorage` (`insights-visits`: visit number
+  + last date); just the number and days-since-last are sent, no identifier.
+  Flags Brave via `navigator.brave`. Outbound clicks pass `host/path` as the
+  Insights label (`main.js`, and `linkLabel()` in `writeup.js`).
   `track()` in `main.js` / `writeup.js` forwards event **names only** (never
   titles) to `window.insights.event()`; `main.js` skips `view-*` to avoid
   double counting. Opt a browser out with `?insights=off` (`?insights=on`

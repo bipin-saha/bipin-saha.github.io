@@ -8,7 +8,15 @@
      pv   pageview, with the session's landing source (referrer host + utm)
      ev   named event (forwarded from track() in main.js / writeup.js, plus
           homepage section views, rail clicks and writeup read-complete)
-     end  engagement snapshot: active seconds + max scroll depth
+     end  engagement snapshot: active seconds + max scroll depth (+ seconds
+          each homepage section was on screen while the reader was active)
+
+   Also: a returning-visitor counter kept ONLY in this browser's
+   localStorage ("insights-visits": visit number + date of last visit). No
+   identifier leaves the browser; the pageview carries just the visit number,
+   the days since the previous visit, and the visitor's local hour/weekday.
+   Copying an email address on the page sends a "copy-email" event (never
+   the address itself).
 
    No cookies, no fingerprinting, no IP/UA storage (the Worker hashes with a
    salt that rotates daily). Opt out per browser with ?insights=off, back in
@@ -65,6 +73,22 @@
       try { w.sessionStorage.setItem(SRC, JSON.stringify(src)); } catch (e) { /* private mode */ }
     }
 
+    /* Returning visitors: count visits (one per local calendar day) in this
+       browser only. Same-day reloads keep the same number. */
+    var VKEY = 'insights-visits', visit = {};
+    try {
+      var now0 = new Date();
+      var today = now0.getFullYear() + '-' + ('0' + (now0.getMonth() + 1)).slice(-2) + '-' + ('0' + now0.getDate()).slice(-2);
+      var st = JSON.parse(w.localStorage.getItem(VKEY) || 'null');
+      if (!st || typeof st.n !== 'number') st = { n: 0, last: null, gap: null };
+      if (st.last !== today) {
+        st.gap = st.last ? Math.max(0, Math.round((Date.parse(today) - Date.parse(st.last)) / 86400000)) : null;
+        st.n += 1; st.last = today;
+        w.localStorage.setItem(VKEY, JSON.stringify(st));
+      }
+      visit = { rv: st.n, sl: st.gap };
+    } catch (e) { visit = {}; /* storage blocked: unknown */ }
+
     var sw = (w.screen && w.screen.width) || w.innerWidth || 0;
     var bucket = sw < 576 ? 'lt576' : sw < 768 ? '576-767' : sw < 1024 ? '768-1023' : sw < 1440 ? '1024-1439' : '1440plus';
 
@@ -97,10 +121,21 @@
       } catch (e) { /* ignore */ }
     };
 
-    send({ t: 'pv' });
+    var t0 = new Date();
+    send({ t: 'pv', rv: visit.rv, sl: visit.sl, hr: t0.getHours(), dw: t0.getDay() });
+
+    /* Copying an email address is contact intent too (many people copy
+       rather than click mailto). Only the fact is sent, never the text. */
+    d.addEventListener('copy', function () {
+      try {
+        var sel = String(w.getSelection ? w.getSelection() : '');
+        if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(sel)) api.event('copy-email');
+      } catch (e) { /* ignore */ }
+    }, true);
 
     /* --- engagement: active time + scroll depth ----------------------------- */
     var active = 0, depth = 0, lastInput = Date.now(), lastTick = Date.now(), flushed = '';
+    var secVisible = {}, secTime = {};   /* homepage: section id -> on screen? / seconds */
 
     function onInput() { lastInput = Date.now(); }
     ['scroll', 'mousemove', 'mousedown', 'keydown', 'touchstart', 'wheel', 'pointerdown'].forEach(function (t) {
@@ -119,7 +154,11 @@
       var key = active + ':' + depth;
       if (key === flushed) return;
       flushed = key;
-      send({ t: 'end', a: active, d: depth });
+      var sec = null;
+      for (var id in secTime) {
+        if (secTime.hasOwnProperty(id) && secTime[id] >= 1) { sec = sec || {}; sec[id] = Math.round(secTime[id]); }
+      }
+      send(sec ? { t: 'end', a: active, d: depth, sec: sec } : { t: 'end', a: active, d: depth });
     }
 
     /* Writeups: read-complete = scrolled >= 88% AND active >= max(45s, 40% of
@@ -145,7 +184,12 @@
         var now = Date.now();
         var dt = Math.min(2000, now - lastTick);
         lastTick = now;
-        if (!d.hidden && now - lastInput <= 30000) active += dt / 1000;
+        if (!d.hidden && now - lastInput <= 30000) {
+          active += dt / 1000;
+          for (var sid in secVisible) {
+            if (secVisible.hasOwnProperty(sid) && secVisible[sid]) secTime[sid] = (secTime[sid] || 0) + dt / 1000;
+          }
+        }
         active = Math.round(active * 10) / 10;
         measureDepth();
         if (++ticks % 5 === 0) checkRead();
@@ -162,7 +206,9 @@
 
     /* --- homepage: section views (separate from the rail scroll-spy) --------
        A section counts as viewed once >= 30% of it (or half the viewport, for
-       sections taller than the screen) stays visible for 1.5 s. */
+       sections taller than the screen) stays visible for 1.5 s. The same
+       visibility drives per-section time on screen (counted in the tick above
+       only while the reader is active). */
     if (path === '/' && 'IntersectionObserver' in w) {
       var seen = {}, timers = {};
       var thresholds = [];
@@ -170,14 +216,15 @@
       var io = new IntersectionObserver(function (entries) {
         entries.forEach(function (en) {
           var id = en.target.id;
-          if (!id || seen[id]) return;
+          if (!id) return;
           var vis = en.isIntersecting &&
             (en.intersectionRatio >= 0.3 || en.intersectionRect.height >= 0.5 * w.innerHeight);
+          secVisible[id] = vis;
+          if (seen[id]) return;
           if (vis && !timers[id]) {
             timers[id] = w.setTimeout(function () {
               seen[id] = true;
               api.event('view-' + id);
-              io.unobserve(en.target);
             }, 1500);
           } else if (!vis && timers[id]) {
             w.clearTimeout(timers[id]);
